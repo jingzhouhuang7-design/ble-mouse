@@ -739,7 +739,7 @@ final class TouchPadViewController: UIViewController {
 
     @objc private func refreshBatteryLabel() {
         let device = UIDevice.current
-        if !device.batteryMonitoringEnabled {
+        if !device.isBatteryMonitoringEnabled {
             // 必须在主线程设置
             device.isBatteryMonitoringEnabled = true
         }
