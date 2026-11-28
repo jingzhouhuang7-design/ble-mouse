@@ -541,7 +541,7 @@ final class MousePeripheral: NSObject {
     /// 电量百分比，未知返回 -1
     private func batteryPercent() -> Int8 {
         let device = UIDevice.current
-        guard device.batteryMonitoringEnabled else { return -1 }
+        guard device.isBatteryMonitoringEnabled else { return -1 }
         let level = device.batteryLevel
         guard level >= 0 else { return -1 }
         let percent = Int((level * 100.0).rounded())
