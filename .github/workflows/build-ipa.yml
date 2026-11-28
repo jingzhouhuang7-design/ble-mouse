@@ -1,0 +1,94 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - "ios/**"
+      - "**/project.yml"
+      - "**/*.swift"
+      - ".github/workflows/build-ipa.yml"
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 检查仓库结构
+        run: |
+          echo "== 仓库顶层内容 =="
+          ls -la
+          if [ ! -f ios/project.yml ]; then
+            echo "::error::找不到 ios/project.yml。请把本地 ble-mouse 文件夹里的 ios 文件夹整个上传到仓库根目录；上传后仓库里应该看到 ios/project.yml、ios/BLEMouse/AppDelegate.swift 等文件。"
+            exit 1
+          fi
+          echo "== iOS 源码文件 =="
+          find ios -name "*.swift" -o -name "project.yml" -o -name "Info.plist" | sort
+
+      - name: 环境信息
+        run: |
+          xcodebuild -version
+          sw_vers
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Show schemes
+        working-directory: ios
+        run: xcodebuild -project BLEMouse.xcodeproj -list
+
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project BLEMouse.xcodeproj \
+            -scheme BLEMouse \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee build.log
+
+      - name: Package IPA
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/BLEMouse.app"
+          if [ ! -d "$APP" ]; then
+            echo "构建产物不存在，以下是日志尾部："
+            tail -n 200 build.log
+            exit 1
+          fi
+          mkdir -p dist/Payload
+          cp -R "$APP" dist/Payload/
+          cd dist
+          zip -qry BLEMouse-unsigned.ipa Payload
+          ls -lh BLEMouse-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLEMouse-unsigned-ipa
+          path: ios/dist/BLEMouse-unsigned.ipa
+          retention-days: 30
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: ios/build.log
+          retention-days: 7
+          if-no-files-found: ignore
